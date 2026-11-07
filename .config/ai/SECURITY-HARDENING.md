@@ -236,6 +236,7 @@ Django application, for example:
 | Configuration loader (CFG-01, CFG-02) | the settings module, checked with `manage.py check --deploy` in CI |
 | Clock (BIZ-04) | `django.utils.timezone.now()`, frozen in tests |
 | Back office (AUTHN-35) | `django.contrib.admin`, for `is_staff` accounts with explicit model permissions; its `LogEntry` alone does not meet LOG-07 |
+| Usernames (AUTHN-32, INJ-31, INJ-32) | `ASCIIUsernameValidator` instead of the default `UnicodeUsernameValidator`, which accepts letters of every script; Django applies NFKC but compares usernames case-sensitively, and `User.email` is not unique, so the normalized forms and the skeleton need unique constraints of their own |
 | Parameterized queries (INJ-01) | the ORM, and `params` for `raw()` and `cursor.execute()` |
 | Output encoding (INJ-16) | template auto-escaping, without `mark_safe` or the `safe` filter on user data |
 | CSRF (WEB-07) | `CsrfViewMiddleware`, without `csrf_exempt` on cookie-authenticated views |
@@ -767,16 +768,16 @@ that decision.
   sessions, API keys and scheduled jobs. Removing a role MUST take effect
   on the next request (STATE-16).
 - AUTHN-32 Uniqueness of emails and usernames MUST be checked on a
-  normalized form (Unicode NFKC plus case folding). Mail MUST be sent to
-  the address stored on the account, as the user entered and verified it,
-  never to an address from the request that only matched it after
-  normalization. Usernames shown to others SHOULD reject mixed-script and
-  confusable characters.
+  normalized form: NFKC plus case folding, with domains in ASCII form
+  (INJ-33). Mail MUST be sent to the address stored on the account, as the
+  user entered and verified it, never to an address from the request that
+  only matched it after normalization. Usernames follow INJ-31 and INJ-32
+  (look-alikes).
 - AUTHN-38 A username or other public handle MUST NOT be given to a
   different account once it has been used, even after the account is
   deleted or renamed: links, mentions, old messages and other systems that
   still name it would reach the new holder. Keep a tombstone of the
-  normalized form (AUTHN-32), as a keyed hash (MSG-17) where the name may
+  name's skeleton (INJ-32), as a keyed hash (MSG-17) where the name may
   be personal data, and check new names against it. Grants, ownership and
   other references MUST use the account's immutable internal ID, never its
   username or email address.
@@ -1058,7 +1059,7 @@ act for a user.
   Accounts MUST be matched on the address itself, normalized as in
   AUTHN-32 and against verified addresses only, never on the display
   name; wherever the app shows the sender to others, it MUST show the
-  address too.
+  address too, with the warning of INJ-35 for look-alikes.
 - MSG-29 A message MAY act for a user only if its sender is authenticated
   (MSG-26) and its `From` address is a verified address of that user.
   Addresses that users reply to (threads, approvals) SHOULD also carry a
@@ -1416,6 +1417,98 @@ much as for request input.
 - INJ-30 Source files MUST NOT contain Unicode bidirectional control
   characters or invisible characters (Trojan Source). Check generated code
   for them before committing.
+
+### 11.6 Look-alike characters (homographs)
+
+Different characters can look identical: Latin `a` and Cyrillic `a`
+(U+0430), `rn` and `m`, `l` and `1`. Invisible characters and direction
+controls change what a string looks like without changing what it says.
+Attackers use them to pass as another user, address or domain. These
+rules cover every identifier that people read and trust: usernames and
+other handles, email addresses, domain names and links, names of groups,
+projects and files, and codes that users type. ICU's `SpoofChecker`
+implements the UTS #39 checks used below (scripts, restriction levels,
+skeletons); use it or a maintained port, never a hand-made table.
+
+- INJ-31 Identifiers that users choose and others rely on (usernames,
+  handles, slugs, names of groups, channels and projects) SHOULD be
+  limited to lowercase ASCII letters, digits and a few separators (`-`,
+  `_`, `.`). Where other scripts are needed, an identifier MUST be
+  normalized (NFKC and case folding; the PRECIS `UsernameCaseMapped`
+  profile of RFC 8265 does both), MUST contain only characters that
+  UTS #39 marks `Identifier_Status=Allowed`, and MUST meet its Highly
+  Restrictive level: a single script, apart from the combinations of
+  Latin with Han, Hiragana, Katakana, Bopomofo or Hangul that it allows.
+  Invisible characters (zero-width characters, soft hyphens, variation
+  selectors) and direction controls MUST be rejected in every case.
+- INJ-32 Two identifiers of the same kind MUST NOT look alike. Uniqueness
+  MUST be checked on the UTS #39 skeleton of the normalized form, kept in
+  a unique column of its own, against live, retired (AUTHN-38) and
+  reserved names. Reserved names include `admin`, `root`, `support`,
+  `security`, `postmaster`, the product's and the organization's names,
+  and the names of roles that staff appear under. A name whose skeleton
+  is taken MUST be rejected. When a library update changes the
+  confusables data, skeletons MUST be recomputed and new collisions
+  reported to staff, never resolved by renaming silently.
+- INJ-33 Host names, including the domain of an email address, MUST be
+  converted to their ASCII form (A-labels, by IDNA2008 with the UTS #46
+  mapping) and lowercased before they are validated, compared, stored or
+  checked against an allow-list or block-list; input that does not
+  convert MUST be rejected. Use the same conversion as the component that
+  later uses the name: UTS #46 maps full-width letters and the
+  ideographic full stop (U+3002) to ASCII, so a check on the raw string
+  can pass what the HTTP client then resolves to a blocked host. In
+  Python, use the `idna` package, not the built-in codec (IDNA 2003).
+- INJ-34 A host name that came from a user (link targets and previews,
+  sender and invitee domains, webhook endpoints) MUST be shown in its
+  ASCII form (`xn--...`), with a visible warning, when its Unicode form
+  mixes scripts, contains characters outside UTS #39
+  `Identifier_Status=Allowed`, or has the skeleton of a protected domain
+  other than itself: our own domains and those on a configured list
+  (vendors, partners). Link text that looks like a URL or a domain MUST
+  NOT lead to another host than the one it names; show the real host
+  instead, or warn.
+- INJ-35 Email addresses MUST be split at the last `@`; the domain
+  follows INJ-33. Addresses with a non-ASCII local part (RFC 6531) SHOULD
+  be rejected unless the product needs them; where accepted, the local
+  part follows INJ-31. Where users pick or trust an address that someone
+  else entered (share and invitation dialogs, member lists, inbound
+  senders), an address with the skeleton of a different known address,
+  or with a domain that looks like a protected one (INJ-34), MUST carry a
+  visible warning before anyone acts on it.
+- INJ-36 Lookups by identifier (sign-in, password reset, invitations,
+  mentions, allow-lists) MUST compare the stored normalized key exactly.
+  They MUST NOT rely on locale-dependent case mapping (Java's
+  `toUpperCase()` without `Locale.ROOT`) or on database collations that
+  fold case or accents at query time (MySQL `_ci` and `_ai` collations,
+  `citext`): these let the Turkish dotless `i` (U+0131) or an accented
+  letter match another account. Whatever matched, the app then works
+  with the stored record, never with the string from the request
+  (AUTHN-32).
+- INJ-37 Codes and numbers that users type (one-time codes, numeric IDs,
+  phone numbers, amounts, coupon and reference codes) MUST be validated
+  after normalization (INJ-28) with explicit ASCII classes (`[0-9]`,
+  `[A-Z0-9]`, Python's `re.ASCII`), never with `\d`, `\w`, `isdigit()` or
+  `int()` alone: in Python and .NET these accept the digits and letters
+  of every script, such as the Arabic-Indic digit three (U+0663). Rate
+  limits and uniqueness keys use the normalized value (MSG-17).
+- INJ-38 User-supplied text shown next to other text (names, titles, file
+  names, link text) MUST be isolated so that it cannot reorder what
+  surrounds it: in HTML with `<bdi>` or `dir="auto"`, in plain text
+  (email subjects, SMS, notifications) between U+2068 and U+2069.
+  Direction controls (U+202A..U+202E, U+2066..U+2069) MUST be removed
+  from names and file names first: otherwise `invoice`, U+202E, `fdp.exe`
+  is shown as `invoiceexe.pdf`.
+- INJ-39 Display names are free text and MAY use any script, but they are
+  never an identity: wherever someone decides whom to trust (comments,
+  approvals, sharing dialogs, sender lines), the unique handle or the
+  verified address MUST be shown next to the display name. A display
+  name with the skeleton of a staff member's or the organization's name
+  SHOULD be flagged.
+- INJ-40 Every rejection and warning under these rules MUST emit a
+  `SecurityEvent` (LOG-09). Warnings MUST appear where the decision is
+  made (before a message is sent, an object is shared or a link is
+  followed), not only in logs or an admin view.
 
 
 ## 12. Browser security, CSRF and front-end code (WEB)
@@ -1886,6 +1979,12 @@ code decides whether one cheap request can trigger expensive work.
     domain, two `From` headers and a valid reply token sent by someone
     else each fail to act for the user, and automatic messages get no
     reply;
+  - look-alikes: a username whose skeleton matches a live, retired or
+    reserved name is rejected; host names with full-width letters or
+    U+3002 are converted before allow-list and block-list checks; a
+    mixed-script or look-alike host is shown as `xn--` with a warning;
+    codes with non-ASCII digits are rejected; a name containing U+202E
+    does not reorder the text around it;
   - security regressions: CSRF token and `Origin` checks, SSRF block
     list, headers, cookie flags, upload type checks, fail-to-start
     configuration, kill switches, rate limits and quotas;
@@ -1935,6 +2034,9 @@ Skip the items whose rules do not apply under the project's conditions
       (EXT-17, EXT-25)
 - [ ] Inbound email acts for a user only from an authenticated, verified
       address, and never for high-risk actions (MSG-26, MSG-29, MSG-31)
+- [ ] Identifiers, email addresses and host names are normalized before
+      checks, unique by skeleton where users choose them, and shown with
+      a warning when they look like another (INJ-31..40)
 - [ ] Every interpreter (database, shell, template engine, document
       generator, logger) gets untrusted data only as parameters,
       arguments or encoded values (INJ)
@@ -1979,3 +2081,9 @@ Skip the items whose rules do not apply under the project's conditions
   https://www.rfc-editor.org/rfc/rfc8601
 - RFC 3834 (automatic responses to email):
   https://www.rfc-editor.org/rfc/rfc3834
+- Unicode UTS #39, Security Mechanisms (confusables, skeletons,
+  restriction levels): https://www.unicode.org/reports/tr39/
+- Unicode UTS #46, IDNA Compatibility Processing:
+  https://www.unicode.org/reports/tr46/
+- RFC 8265 (PRECIS usernames and passwords):
+  https://www.rfc-editor.org/rfc/rfc8265
