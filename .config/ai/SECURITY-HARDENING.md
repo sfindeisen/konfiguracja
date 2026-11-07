@@ -768,8 +768,10 @@ that decision.
   on the next request (STATE-16).
 - AUTHN-32 Uniqueness of emails and usernames MUST be checked on a
   normalized form (Unicode NFKC plus case folding). Mail MUST be sent to
-  the address as entered. Usernames shown to others SHOULD reject
-  mixed-script and confusable characters.
+  the address stored on the account, as the user entered and verified it,
+  never to an address from the request that only matched it after
+  normalization. Usernames shown to others SHOULD reject mixed-script and
+  confusable characters.
 - AUTHN-38 A username or other public handle MUST NOT be given to a
   different account once it has been used, even after the account is
   deleted or renamed: links, mentions, old messages and other systems that
