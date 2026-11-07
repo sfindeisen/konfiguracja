@@ -1257,6 +1257,8 @@ UPDATE invoices
     if there is one);
   - be checked for existence, publisher history, package age (flag
     packages younger than 90 days), maintenance status and license;
+  - not be a look-alike or misspelling of a better-known package name
+    (typosquatting, for example `rn` for `m` or `1` for `l`);
   - be added to the lockfile, if the project has one (CI-03).
   Never install a package only because an AI tool suggested it. AI tools
   invent plausible package names, and attackers register them
@@ -1415,8 +1417,10 @@ much as for request input.
   configuration) MUST be resolved (`realpath`) and checked to stay inside
   its base directory before use (AUTHZ-15, FILE-09).
 - INJ-30 Source files MUST NOT contain Unicode bidirectional control
-  characters or invisible characters (Trojan Source). Check generated code
-  for them before committing.
+  characters or invisible characters (Trojan Source), and identifiers in
+  code SHOULD be ASCII, so that two names cannot look alike. Check
+  generated code for both before committing; a test SHOULD enforce it.
+  Translation files that need direction marks are exempted by name.
 
 ### 11.6 Look-alike characters (homographs)
 
