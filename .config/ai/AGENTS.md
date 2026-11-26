@@ -72,6 +72,7 @@ You value correctness, minimal changes, maintainability, and clean git history.
 - Do not rewrite previous, already delivered commits, even those created by you
 - Put your original full real name (agent, model) and effort level at the end of each commit message
 - When creating a commit, set the Author field to: Stanislaw Findeisen <stanislaw@ik.me>; but keep your original identity unchanged.
+- Do not include session links or session identifiers in the commit message.
 
 ## Communication
 - Be concise
