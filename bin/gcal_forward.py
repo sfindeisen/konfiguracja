@@ -44,6 +44,8 @@ for name in os.listdir(os.path.join(maildir, "new")):
     subprocess.run(["msmtp", "-t", "-f", from_addr], input=msg.as_bytes(),
                    check=True)
 
+    # In cur/, a Maildir file name needs the ":2,<flags>" suffix; with no
+    # flags the message stays unread. mbsync already adds it in new/ too.
     if ":2," not in name:
         name += ":2,"
     os.rename(path, os.path.join(maildir, "cur", name))
