@@ -5,7 +5,8 @@ Usage: gcal_forward.py MAILDIR FROM TO
 
 Each message in MAILDIR/new whose Sender is Google Calendar is sent to TO,
 from FROM, through msmtp (using the msmtp account whose "from" is FROM), and
-then moved to MAILDIR/cur (still unread), so it is never sent twice.
+then moved to MAILDIR/cur (still unread), so it is never sent twice. Each
+forwarded message is reported with one line holding its subject.
 """
 
 import email.policy
@@ -49,3 +50,4 @@ for name in os.listdir(os.path.join(maildir, "new")):
     if ":2," not in name:
         name += ":2,"
     os.rename(path, os.path.join(maildir, "cur", name))
+    print("forwarded:", subject)
