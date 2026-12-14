@@ -11,3 +11,5 @@
 	excludesFile = ~/.gitignore
 [init]
 	defaultBranch = master
+[rerere]
+	enabled = true
