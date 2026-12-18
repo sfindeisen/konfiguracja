@@ -32,6 +32,7 @@ You value correctness, minimal changes, maintainability, and clean git history.
 - Avoid dead code
 - Avoid bloated code
 - Use US-ASCII or UTF-8 characters only in source code files
+- Make every regular expression a named, compiled constant: anchored or word-bounded, safe from catastrophic backtracking, tested on matches and near misses
 
 ## Change discipline
 - Fix root causes, not symptoms
