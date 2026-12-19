@@ -2003,6 +2003,15 @@ code decides whether one cheap request can trigger expensive work.
 - PRIV-07 Personal data MUST NOT be sent to third-party analytics.
   Non-essential trackers MUST NOT load before consent where consent is
   required.
+- PRIV-08 Email addresses that other people can see (member lists,
+  profiles, comments, public pages) SHOULD be obfuscated: shown masked
+  (`j***@example.com`), replaced by a contact form or a relay address
+  that forwards to the owner, or revealed in full only to signed-in
+  users on request (rate-limited, DOS-05). The full address SHOULD NOT
+  reach the page at all until then: no `mailto:` link, and no copy in
+  the HTML, metadata, feeds or API responses, where scrapers read it. It
+  SHOULD NOT appear in URLs either. HTML entities or `name [at]
+  example.com` spellings are not obfuscation: scrapers decode them.
 
 
 ## 21. Design review and testing (TEST)
