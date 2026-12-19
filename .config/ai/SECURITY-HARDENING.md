@@ -235,8 +235,9 @@ Django application, for example:
 | Policy module (AUTHZ-02, AUTHZ-03) | `user.has_perm(perm, obj)` and `PermissionRequiredMixin`, with the object-level rules in one authentication backend (for example django-rules) |
 | Configuration loader (CFG-01, CFG-02) | the settings module, checked with `manage.py check --deploy` in CI |
 | Clock (BIZ-04) | `django.utils.timezone.now()`, frozen in tests |
+| Column constraints (BIZ-20, BIZ-21) | `Meta.constraints` with `CheckConstraint(condition=...)` and `UniqueConstraint(Lower(...))`: field validators run only in forms and `full_clean()`, never on `save()`, `update()` or `bulk_create()`, and SQLite does not enforce `max_length` |
 | Back office (AUTHN-35) | `django.contrib.admin`, for `is_staff` accounts with explicit model permissions; its `LogEntry` alone does not meet LOG-07 |
-| Usernames (AUTHN-32, INJ-31, INJ-32) | `ASCIIUsernameValidator` instead of the default `UnicodeUsernameValidator`, which accepts letters of every script; Django applies NFKC but compares usernames case-sensitively, and `User.email` is not unique, so the normalized forms and the skeleton need unique constraints of their own |
+| Usernames (AUTHN-32, INJ-31, INJ-32) | a `RegexValidator` for the BIZ-21 format instead of the default `UnicodeUsernameValidator`, which accepts letters of every script (`ASCIIUsernameValidator` still allows `@`, `+` and `_`); Django applies NFKC but compares usernames case-sensitively, and `User.email` is not unique, so the normalized forms and the skeleton need unique constraints of their own |
 | Parameterized queries (INJ-01) | the ORM, and `params` for `raw()` and `cursor.execute()` |
 | Output encoding (INJ-16) | template auto-escaping, without `mark_safe` or the `safe` filter on user data |
 | CSRF (WEB-07) | `CsrfViewMiddleware`, without `csrf_exempt` on cookie-authenticated views |
@@ -1194,6 +1195,66 @@ act for a user.
   in JSON.
 - BIZ-06 Validation MUST happen at the edge (schema) and in the domain
   (business rules). Client-side validation is UX only.
+- BIZ-20 Every column that holds input from outside MUST be constrained
+  in the database as well as validated in the application (PRIN-12), so
+  that a path that skips validation (a bulk update, an admin form, a raw
+  query, a script, another service) cannot store what validation would
+  reject: the narrowest type (numbers, dates, booleans and UUIDs never in
+  text columns), `NOT NULL` unless absence has a meaning, a maximum
+  length on every text column, and `CHECK` constraints for format and
+  range. A constraint MUST NOT be looser than the validation it backs.
+  The application still validates first, so that users get a clear
+  error; the constraint is the backstop.
+- BIZ-21 Unless the product needs otherwise, columns SHOULD use these
+  defaults:
+  - usernames, handles and slugs: 3 to 30 ASCII letters, digits, dots
+    and hyphens, starting and ending with a letter or digit; unique on
+    the lowercase form (AUTHN-32) and on the skeleton (INJ-32);
+  - email addresses: at most 254 characters; a local part of 1 to 64
+    letters, digits and the other characters of the RFC 5322 dot-atom
+    form; one `@`; a domain of lowercase ASCII labels (A-labels, INJ-33)
+    with at least one dot; unique on the lowercase form. This refuses
+    spaces, quotes, angle brackets, commas, semicolons and line breaks,
+    which inject headers or add recipients;
+  - phone numbers: E.164, a `+` and at most 15 digits (AUTHN-18);
+  - URLs that users supply: `https://` and printable ASCII only, at most
+    2048 characters, so that no `javascript:` link can be stored;
+  - one-line text (names, titles, file names): a maximum length, and no
+    control characters, line breaks or direction controls (INJ-38); file
+    names also no `/` or `\`. Multi-line text allows line feeds only;
+  - status, role and type fields: only the allowed values (a `CHECK`
+    with an `IN` list, an enum type, or a foreign key to a lookup table);
+  - amounts, quantities and percentages: their range (`amount >= 0`,
+    `percent BETWEEN 0 AND 100`); currency codes: three capital letters
+    (BIZ-03);
+  - hashes of tokens and codes: a binary column of the hash's exact
+    length, so that a plaintext token cannot be stored by mistake
+    (CRY-07);
+  - JSON: the expected top-level type and a maximum size.
+
+  In PostgreSQL, for example:
+
+  ```sql
+  ALTER TABLE accounts
+    ADD CONSTRAINT username_format CHECK (
+      username ~ '^[A-Za-z0-9][A-Za-z0-9.-]{1,28}[A-Za-z0-9]$'),
+    ADD CONSTRAINT email_format CHECK (
+      char_length(email) <= 254 AND email ~ (
+        '^[A-Za-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}'
+        || '@[a-z0-9-]+(\.[a-z0-9-]+)+$')),
+    ADD CONSTRAINT website_format CHECK (
+      char_length(website) <= 2048 AND website ~ '^https://[!-~]+$'),
+    ADD CONSTRAINT display_name_text CHECK (
+      char_length(display_name) <= 100 AND display_name !~ (
+        '[\u0001-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]'));
+  CREATE UNIQUE INDEX accounts_username_key ON accounts (lower(username));
+  CREATE UNIQUE INDEX accounts_email_key ON accounts (lower(email));
+  ```
+
+- BIZ-22 When a new constraint fails on existing rows, the constraint
+  MUST NOT be loosened to fit them. Fix the rows in a data migration, or
+  exempt them explicitly (for example `CHECK (legacy OR ...)`) and report
+  them; identifiers are never rewritten silently (INJ-32).
 
 ### 9.2 State machines and multi-step flows
 
@@ -1444,8 +1505,8 @@ skeletons); use it or a maintained port, never a hand-made table.
 
 - INJ-31 Identifiers that users choose and others rely on (usernames,
   handles, slugs, names of groups, channels and projects) SHOULD be
-  limited to lowercase ASCII letters, digits and a few separators (`-`,
-  `_`, `.`). Where other scripts are needed, an identifier MUST be
+  limited to the format of BIZ-21: ASCII letters, digits, dots and
+  hyphens. Where other scripts are needed, an identifier MUST be
   normalized (NFKC and case folding; the PRECIS `UsernameCaseMapped`
   profile of RFC 8265 does both), MUST contain only characters that
   UTS #39 marks `Identifier_Status=Allowed`, and MUST meet its Highly
@@ -1971,8 +2032,10 @@ code decides whether one cheap request can trigger expensive work.
     and a revoked role or grant stops working on the next request;
   - domain rules: invariants, state transitions, money and time
     arithmetic, with property-based tests where inputs vary widely;
-  - database: constraints, row-level security if used, and migrations
-    from empty and from N-1 to N, against a real database;
+  - database: constraints (a value that validation rejects, written past
+    it with a bulk update, is refused by the database), row-level
+    security if used, and migrations from empty and from N-1 to N,
+    against a real database;
   - concurrency: parallel requests against every security limit,
     single-use token and idempotent operation produce exactly one effect
     or stay within the limit (STATE-02, STATE-03);
@@ -2054,8 +2117,8 @@ Skip the items whose rules do not apply under the project's conditions
       arguments or encoded values (INJ)
 - [ ] Output encoded for its context; no unsafe DOM sinks (INJ-16..18,
       WEB-13)
-- [ ] New invariants backed by constraints; state changes through
-      transition functions (BIZ-02, BIZ-07)
+- [ ] New columns and invariants backed by database constraints; state
+      changes through transition functions (BIZ-02, BIZ-07, BIZ-20)
 - [ ] Retryable mutating endpoints accept an idempotency key, scoped to
       the actor (STATE-08, STATE-10)
 - [ ] Security limits and single-use tokens are enforced atomically
