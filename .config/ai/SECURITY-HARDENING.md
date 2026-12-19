@@ -275,6 +275,14 @@ Django application, for example:
 - PRIN-11 Whatever a user can check and then act on, they can race. Every
   request may arrive twice, out of order, or in parallel with itself
   (STATE).
+- PRIN-12 Defense in depth: every security property SHOULD rest on at
+  least two independent layers, so that one bug, or one path that skips
+  a check, is not enough to break it. For example: validation in the
+  application and a constraint in the database; an authorization check
+  and an ownership filter in the query (ISO-08); output encoding and a
+  Content-Security-Policy (WEB-01); permission checks and a
+  least-privilege database user (DATA-02). The second layer is a
+  different mechanism, never a second copy of the same check (PRIN-03).
 
 Layer model:
 
