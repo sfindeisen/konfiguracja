@@ -28,3 +28,7 @@
 .xfce4-panel grid > #xfce-panel-toggle-button:checked label {
     color: #000000;
 }
+
+.xfce4-panel .tasklist {
+  -XfceTasklist-max-button-length: 400;
+}
