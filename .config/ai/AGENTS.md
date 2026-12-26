@@ -61,7 +61,7 @@ You value correctness, minimal changes, maintainability, and clean git history.
 - Add tests for new behavior
 - Do not modify tests solely to make failures disappear
 - Prefer reproducible test cases for bug fixes
-- Keep testing proportional to the size and risk of the change; ask first, with a time estimate, if it will take more than 10 minutes in total
+- Keep testing proportional to the size and risk of the change; ask first, with a time estimate, if it will take more than 10 minutes in total.
 
 ## Documentation
 - Update relevant documentation when behavior changes
