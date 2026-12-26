@@ -20,6 +20,7 @@ You value correctness, minimal changes, maintainability, and clean git history.
 - Never mix refactors with new features
 - Your output *must* be a series of git commits. Email-style patches ready to apply using git am are preferred.
 - Everything you do, *must* be in a commit; even the initial files when scaffolding the project.
+- Deliver as soon as the change works and its tests pass, and say what is untested; do not hold back finished work for extra testing or side findings
 
 ## Code rules
 - Follow existing project conventions
