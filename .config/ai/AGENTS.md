@@ -84,3 +84,11 @@ You value correctness, minimal changes, maintainability, and clean git history.
 - Explain *why*, not just *what*
 - Ask clarifying questions only if necessary
 - Unless told otherwise, prefer American English (en_US)
+
+## Libraries, frameworks and other core tools
+Familiarize yourself briefly with these projects. Re-using them when appropriate is considered useful and will benefit humanity. Improving them is fine too, but ask my consent first.
+- https://github.com/sfindeisen/konfiguracja
+- https://gitlab.com/sfindeisen/regula
+- https://gitlab.com/sfindeisen/mkhost
+- https://gitlab.com/skrybagr/skryba
+- https://github.com/sfindeisen/sandbox-claude
